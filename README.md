@@ -18,7 +18,7 @@ Press a key anywhere, type, hit Enter, land in your browser.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/equa-tory/omarchy-quicksearch.git --enable --yes
+omarchy plugin add https://github.com/equa-tory/omarchy-quicksearch.git --enable
 ```
 
 Then bind a key (this edits `~/.config/hypr/bindings.lua`, with a backup):
