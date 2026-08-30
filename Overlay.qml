@@ -98,13 +98,80 @@ Item {
     path: root.configPath
     watchChanges: true
     printErrors: false
-    onLoaded: root.applyConfig(text())
+    onLoaded: {
+      root.applyConfig(text())
+      // Some Quickshell builds surface a missing file as onLoaded("") rather
+      // than onLoadFailed — treat an empty read as first run too.
+      if (String(text() || "").trim() === "") root.handleFirstRun()
+    }
     onFileChanged: reload()
     // First run: no file yet. Seed it from the defaults so the user has
     // something to edit, and so the panel isn't stuck on an empty config.
+    // The absent config file is also our "fresh install" signal — that's when
+    // we self-install the ALT+SPACE binding so `omarchy plugin add --enable`
+    // is genuinely all it takes.
     onLoadFailed: {
       root.applyConfig("")
-      configFile.setText(JSON.stringify(Router.DEFAULT_CONFIG, null, 2) + "\n")
+      root.handleFirstRun()
+    }
+  }
+
+  property bool firstRunHandled: false
+
+  function handleFirstRun() {
+    if (firstRunHandled) return
+    firstRunHandled = true
+    configFile.setText(JSON.stringify(Router.DEFAULT_CONFIG, null, 2) + "\n")
+    pendingFirstRunBind = true
+    tryFirstRunBind()
+  }
+
+  // ------------------------------------------------------- first-run binding
+  //
+  // scripts/bindings.py does the careful part: backs up bindings.lua, refuses
+  // to steal a key that is already bound, writes atomically, reloads Hyprland.
+  // We just invoke it once on a fresh install and tell the user what happened.
+  property bool pendingFirstRunBind: false
+  property bool firstRunBindStarted: false
+
+  onPluginDirChanged: root.tryFirstRunBind()
+
+  function tryFirstRunBind() {
+    if (!pendingFirstRunBind || firstRunBindStarted) return
+    if (pluginDir === "") return   // manifest not injected yet; retry on change
+    firstRunBindStarted = true
+    firstRunBindProc.command = ["python3", pluginDir + "/scripts/bindings.py", "install"]
+    firstRunBindProc.running = true
+  }
+
+  function notify(headline, body, urgency) {
+    var bin = root.omarchyPath ? root.omarchyPath + "/bin/omarchy-notification-send"
+                               : "omarchy-notification-send"
+    Quickshell.execDetached([
+      bin, "--app-name", "Quicksearch",
+      "-u", urgency || "normal", "-t", "9000", "-g", "󰍉", headline, body || ""
+    ])
+  }
+
+  Process {
+    id: firstRunBindProc
+    stdout: StdioCollector { id: bindOut; waitForEnd: true }
+    stderr: StdioCollector { id: bindErr; waitForEnd: true }
+    onExited: function (exitCode) {
+      root.pendingFirstRunBind = false
+      var out = String(bindOut.text || "")
+      var err = String(bindErr.text || "")
+      var keyMatch = out.match(/Active keybinding:\s*(.+)$/mi)
+      if (keyMatch) {
+        root.notify("Quicksearch is ready",
+          "Press " + keyMatch[1].trim() + " to search. Change the key from the gear icon.", "normal")
+      } else if (err.indexOf("Skipping") !== -1 || out.indexOf("already bound") !== -1) {
+        root.notify("Quicksearch installed — pick a shortcut",
+          "ALT+SPACE is already taken. Open the panel via the bar/menu and set a key in Settings, or run scripts/bindings.py.", "normal")
+      } else if (exitCode !== 0) {
+        root.notify("Quicksearch installed — bind a key",
+          "Couldn't set the shortcut automatically. Run: python3 " + root.pluginDir + "/scripts/bindings.py set \"ALT + SPACE\"", "critical")
+      }
     }
   }
 

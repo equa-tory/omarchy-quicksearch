@@ -12,6 +12,8 @@ Press a key anywhere, type, hit Enter, land in your browser.
 - **URLs pass straight through.** `github.com` opens the site, not a search.
 - **Settings without a mouse.** `Ctrl+,` or the gear icon: edit bangs, pick the
   default, rebind the shortcut.
+- **No setup step.** `omarchy plugin add … --enable` also binds `ALT + SPACE`
+  and seeds the config on first run.
 
 ![preview](preview.png)
 
@@ -21,25 +23,32 @@ Press a key anywhere, type, hit Enter, land in your browser.
 omarchy plugin add https://github.com/equa-tory/omarchy-quicksearch.git --enable
 ```
 
-Then bind a key (this edits `~/.config/hypr/bindings.lua`, with a backup):
+That's it. On first run the plugin seeds `~/.config/omarchy/quicksearch.json`
+**and binds `ALT + SPACE`** — it edits `~/.config/hypr/bindings.lua` (with a
+timestamped backup) and reloads Hyprland, then shows a notification telling you
+the key. If `ALT + SPACE` is already taken it won't steal it; the notification
+says so and you pick a key from the Settings pane instead.
+
+Prefer a different key from the start, or want to do it by hand:
 
 ```bash
-python3 ~/.config/omarchy/plugins/io.github.equa-tory.quicksearch/scripts/bindings.py set "ALT + SPACE"
+~/.config/omarchy/plugins/io.github.equa-tory.quicksearch/install.sh "SUPER + P"
+# or
+python3 ~/.config/omarchy/plugins/io.github.equa-tory.quicksearch/scripts/bindings.py set "SUPER + P"
+# or add the line yourself:
+#   o.bind("ALT + SPACE", "Quicksearch", "omarchy-shell shell toggle io.github.equa-tory.quicksearch {}")
 ```
 
-Or do both at once:
+### Uninstall
 
 ```bash
-~/.config/omarchy/plugins/io.github.equa-tory.quicksearch/install.sh
+~/.config/omarchy/plugins/io.github.equa-tory.quicksearch/uninstall.sh
 ```
 
-The key binding is separate from `omarchy plugin add` on purpose — the plugin
-installer never edits your Hyprland config. Run `bindings.py` yourself, use the
-Settings pane's **Rebind** field, or add the line by hand:
-
-```lua
-o.bind("ALT + SPACE", "Quicksearch", "omarchy-shell shell toggle io.github.equa-tory.quicksearch {}")
-```
+Removes the managed keybinding block, then the plugin. Running
+`omarchy plugin remove` on its own leaves the binding behind as a dead key
+(the installer never runs plugin code, so it can't clean up) — `bindings.py
+remove` or the Settings pane's remove path fixes that.
 
 ## Using it
 
@@ -93,13 +102,17 @@ Bundled defaults: `ddg` DuckDuckGo (default), `g` Google, `gg` ChatGPT, `x` X,
 
 ## The shortcut
 
-Change it from the Settings pane, or:
+Auto-bound to `ALT + SPACE` on first run. Change it from the Settings pane
+(gear icon → SHORTCUT → Rebind), or:
 
 ```bash
 python3 scripts/bindings.py set "SUPER + P"   # rebind
 python3 scripts/bindings.py status            # show current
 python3 scripts/bindings.py remove            # remove the managed block
 ```
+
+Delete `~/.config/omarchy/quicksearch.json` and the plugin treats the next
+start as a fresh install again (re-seeds, re-checks the binding).
 
 ## Known limitations
 
