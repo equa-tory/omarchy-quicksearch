@@ -4,11 +4,14 @@ A keyboard-summoned search bar for the [Omarchy](https://omarchy.org) shell.
 Press a key anywhere, type, hit Enter, land in your browser.
 
 - **One key, from anywhere.** Default `ALT + SPACE`. No bar icon.
-- **Bare-keyword quicklinks.** `v cats` → YouTube, `gh quickshell` → GitHub.
-  You define the keywords and the URL templates.
+- **Bang quicklinks.** `v cats` → YouTube, `g rust traits` → Google. You define
+  the keyword and the URL template.
+- **Bang-only bookmarks.** A quicklink with no `{input}` just opens its page —
+  `hn` → Hacker News, no query needed.
 - **Configurable default engine.** DuckDuckGo out of the box.
 - **URLs pass straight through.** `github.com` opens the site, not a search.
-- **Edit quicklinks without leaving the keyboard.** `Ctrl+,` inside the panel.
+- **Settings without a mouse.** `Ctrl+,` or the gear icon: edit bangs, pick the
+  default, rebind the shortcut.
 
 ![preview](preview.png)
 
@@ -16,7 +19,6 @@ Press a key anywhere, type, hit Enter, land in your browser.
 
 ```bash
 omarchy plugin add https://github.com/equa-tory/omarchy-quicksearch.git --enable --yes
-git -C ~/.config/omarchy/plugins/io.github.equa-tory.quicksearch pull   # if already added
 ```
 
 Then bind a key (this edits `~/.config/hypr/bindings.lua`, with a backup):
@@ -32,8 +34,8 @@ Or do both at once:
 ```
 
 The key binding is separate from `omarchy plugin add` on purpose — the plugin
-installer never edits your Hyprland config. Run `bindings.py` yourself, or add
-the line by hand:
+installer never edits your Hyprland config. Run `bindings.py` yourself, use the
+Settings pane's **Rebind** field, or add the line by hand:
 
 ```lua
 o.bind("ALT + SPACE", "Quicksearch", "omarchy-shell shell toggle io.github.equa-tory.quicksearch {}")
@@ -43,43 +45,55 @@ o.bind("ALT + SPACE", "Quicksearch", "omarchy-shell shell toggle io.github.equa-
 
 | Key | Action |
 |---|---|
-| `Enter` | Search / open. Keyword prefix routes to that quicklink. |
-| `Ctrl+Enter` | Force the default engine, ignoring any keyword prefix (`v for vendetta`). |
-| `Ctrl+,` | Edit quicklinks. |
+| `Enter` | Search / open. A leading bang routes to that quicklink. |
+| `Ctrl+Enter` | Force the default engine, ignoring any bang (`v for vendetta`). |
+| `Ctrl+,` | Open Settings (also the gear icon). |
 | `Esc` | Clear the field, then close. |
-| click a chip | Prefill its keyword. |
+| click a bang chip | Prefill its keyword. |
 
-Routing, in order: empty input does nothing → a URL (`https://…` or a bare
-`host.tld/…`) opens directly → a first word that matches a keyword **with text
-after it** routes to that quicklink → everything else searches the default
-engine. A lone keyword (`v` by itself) is just searched — routing needs a
-query. A leading `!` (`!v cats`) forces the keyword read if you ever need it.
+Routing, in order:
+
+1. Empty input → nothing.
+2. A URL (`https://…`, or a bare `host.tld/…`) → opens directly.
+3. First word matches a bang keyword →
+   - **bookmark** bang (URL has no `{input}`): opens the page, with or without
+     anything after it.
+   - **template** bang: routes when there's a query after the keyword; a lone
+     `g` with nothing after it is just searched.
+4. Everything else → the default engine.
+
+A leading `!` (`!v`, `!g cats`) forces the bang either way.
 
 ## Configuration
 
 `~/.config/omarchy/quicksearch.json`, created on first run, reloaded when you
-save it:
+save it. The Settings pane writes the same file.
 
 ```json
 {
   "version": 1,
   "defaultEngine": "ddg",
   "engines": [
-    { "keyword": "ddg", "name": "DuckDuckGo", "url": "https://duckduckgo.com/?q={input}", "icon": "" },
-    { "keyword": "v",   "name": "YouTube",    "url": "https://www.youtube.com/results?search_query={input}", "icon": "" },
-    { "keyword": "hn",  "name": "Hacker News","url": "https://news.ycombinator.com", "icon": "" }
+    { "keyword": "ddg", "name": "DuckDuckGo", "url": "https://duckduckgo.com/?q={input}" },
+    { "keyword": "g",   "name": "Google",     "url": "https://www.google.com/search?q={input}" },
+    { "keyword": "hn",  "name": "Hacker News","url": "https://news.ycombinator.com" }
   ]
 }
 ```
 
 - `{input}` is replaced with the URL-encoded query.
-- A template with **no** `{input}` is a bookmark — the keyword opens it directly.
+- A URL with **no** `{input}` is a bookmark — the keyword opens it directly.
 - `icon` is one Nerd Font glyph (optional).
 - `defaultEngine` is a `keyword`. If it is missing or wrong, the first engine wins.
 - A broken file falls back to the built-in defaults and shows a warning in the
   panel rather than breaking the key.
 
-## Changing or removing the key
+Bundled defaults: `ddg` DuckDuckGo (default), `g` Google, `gg` ChatGPT, `x` X,
+`v` YouTube, `gh` GitHub, `w` Wikipedia, `aur` AUR.
+
+## The shortcut
+
+Change it from the Settings pane, or:
 
 ```bash
 python3 scripts/bindings.py set "SUPER + P"   # rebind
@@ -95,14 +109,15 @@ python3 scripts/bindings.py remove            # remove the managed block
 ## Development
 
 ```bash
-node tests/test_router.mjs                              # routing table
-omarchy plugin validate .                               # manifest
-omarchy-shell shell toggle io.github.equa-tory.quicksearch '{}'          # open
-omarchy-shell shell toggle io.github.equa-tory.quicksearch '{"view":"editor"}'  # open the editor
+node tests/test_router.mjs                                    # routing table
+omarchy plugin validate .                                     # manifest
+omarchy-shell shell toggle io.github.equa-tory.quicksearch '{}'
+omarchy-shell shell toggle io.github.equa-tory.quicksearch '{"view":"settings"}'
 ```
 
-Saving any file under `~/.config/omarchy/plugins/` hot-reloads QML. Changes to
-`Router.js` need a full `omarchy-restart-shell` (the JS import is cached).
+Editing QML hot-reloads on save. Editing `Router.js` needs
+`rm -rf ~/.cache/quickshell/qmlcache && omarchy-restart-shell` — the compiled JS
+is cached by path, not invalidated on change.
 
 ## License
 

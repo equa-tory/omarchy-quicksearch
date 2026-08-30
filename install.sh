@@ -32,8 +32,8 @@ cat <<EOF
 Done. Press "$KEY" to open Quicksearch.
 
   - Type and press Enter to search with the default engine.
-  - Start with a keyword ("v cats", "gh quickshell") to hit that quicklink.
-  - Ctrl+Enter forces the default engine; Ctrl+, edits your quicklinks.
+  - Start with a bang ("v cats", "g rust traits") to hit that quicklink.
+  - Ctrl+Enter forces the default engine; Ctrl+, or the gear opens Settings.
 
 Config lives at ~/.config/omarchy/quicksearch.json (hot-reloaded on save).
 Change the key later with:  python3 "$HERE/scripts/bindings.py" set "SUPER + P"

@@ -9,6 +9,9 @@ var DEFAULT_CONFIG = {
   defaultEngine: "ddg",
   engines: [
     { keyword: "ddg", name: "DuckDuckGo", url: "https://duckduckgo.com/?q={input}", icon: "󰇥" },
+    { keyword: "g", name: "Google", url: "https://www.google.com/search?q={input}", icon: "󰊭" },
+    { keyword: "gg", name: "ChatGPT", url: "https://chatgpt.com/?q={input}", icon: "󰚩" },
+    { keyword: "x", name: "X", url: "https://x.com/search?q={input}", icon: "" },
     { keyword: "v", name: "YouTube", url: "https://www.youtube.com/results?search_query={input}", icon: "󰗃" },
     { keyword: "gh", name: "GitHub", url: "https://github.com/search?q={input}", icon: "" },
     { keyword: "w", name: "Wikipedia", url: "https://en.wikipedia.org/w/index.php?search={input}", icon: "" },
@@ -124,12 +127,21 @@ function buildUrl(engine, query) {
   return engine.url.split("{input}").join(encodeURIComponent(query || ""));
 }
 
+function isBookmark(engine) {
+  return !!engine && !!engine.url && engine.url.indexOf("{input}") === -1;
+}
+
 // Core resolution. Returns one of:
 //   { mode: "empty" }
 //   { mode: "url",     url }
 //   { mode: "keyword", target, query, url }
 //   { mode: "default", target, query, url }
 //   { mode: "error",   message }
+//
+// Keyword routing rules for a leading token that matches an engine:
+//   - bookmark engine (no {input})  → always opens the bookmark, "v" or "v x" alike
+//   - template engine               → routes only when there is a query after it
+//   - a leading "!" forces the route either way ("!v" opens with an empty query)
 function resolve(config, rawText, forceDefault) {
   var text = typeof rawText === "string" ? rawText.trim() : "";
   if (text === "") return { mode: "empty" };
@@ -146,28 +158,33 @@ function resolve(config, rawText, forceDefault) {
   }
 
   var firstSpace = text.search(/\s/);
-  if (firstSpace > 0) {
-    var head = text.slice(0, firstSpace);
-    var rest = text.slice(firstSpace + 1).trim();
-    var bareHead = head.charAt(0) === "!" ? head.slice(1) : head;
-    var engine = findEngine(config, bareHead);
-    if (engine && rest !== "") {
-      return { mode: "keyword", target: engine, query: rest, url: buildUrl(engine, rest) };
-    }
+  var head = firstSpace > 0 ? text.slice(0, firstSpace) : text;
+  var rest = firstSpace > 0 ? text.slice(firstSpace + 1).trim() : "";
+  var forced = head.charAt(0) === "!";
+  var bareHead = forced ? head.slice(1) : head;
+  var engine = findEngine(config, bareHead);
+
+  if (engine && (forced || isBookmark(engine) || rest !== "")) {
+    return { mode: "keyword", target: engine, query: rest, url: buildUrl(engine, rest) };
   }
 
   return { mode: "default", target: fallback, query: text, url: buildUrl(fallback, text) };
 }
 
 // One-line description of where Enter will land, for the panel's preview row.
-function previewText(config, rawText, forceDefault) {
+// `minimal` (used by the panel) stays quiet for a plain default-engine search —
+// it only speaks up when routing does something the user might not expect.
+function previewText(config, rawText, forceDefault, minimal) {
   var r = resolve(config, rawText, forceDefault);
   switch (r.mode) {
     case "empty": return "";
-    case "url": return "Open  " + r.url;
     case "error": return r.message;
+    case "url": return "Open  " + r.url;
     case "keyword":
-    case "default": return r.target.name + "  ·  " + r.query;
+      return isBookmark(r.target) ? "Open  " + r.target.name
+                                  : r.target.name + "  ·  " + r.query;
+    case "default":
+      return minimal ? "" : r.target.name + "  ·  " + r.query;
   }
   return "";
 }

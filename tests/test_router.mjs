@@ -48,11 +48,17 @@ eq(Router.resolve(config, "v").mode, "default", "lone keyword falls through to d
 eq(Router.resolve(config, "v").url, "https://duckduckgo.com/?q=v", "lone keyword searched literally");
 eq(Router.resolve(config, "  v  ").mode, "default", "lone keyword with padding still falls through");
 
-// --- ! prefix alias ---
+// --- ! prefix forces the route ---
 eq(Router.resolve(config, "!v cats").mode, "keyword", "! prefix still routes to keyword");
 eq(Router.resolve(config, "!v cats").url,
   "https://www.youtube.com/results?search_query=cats", "! prefix stripped from token");
-eq(Router.resolve(config, "!gh").mode, "default", "lone ! keyword also falls through");
+eq(Router.resolve(config, "!gh").mode, "keyword", "lone ! keyword is forced through");
+eq(Router.resolve(config, "!gh").url, "https://github.com/search?q=", "forced template gets empty query");
+
+// --- bookmark keyword opens with no query ---
+eq(Router.resolve(config, "hn").mode, "keyword", "lone bookmark keyword routes");
+eq(Router.resolve(config, "hn").url, "https://news.ycombinator.com", "lone bookmark opens the url");
+eq(Router.previewText(config, "hn"), "Open  Hacker News", "preview names the bookmark");
 
 // --- forceDefault (Ctrl+Enter) ---
 eq(Router.resolve(config, "v for vendetta", true).mode, "default", "forceDefault skips keyword parse");
@@ -113,6 +119,8 @@ eq(Router.previewText(config, "v cats"), "YouTube  ·  cats", "preview shows tar
 eq(Router.previewText(config, "plain"), "DuckDuckGo  ·  plain", "preview shows default target");
 eq(Router.previewText(config, "github.com"), "Open  https://github.com", "preview shows url open");
 eq(Router.previewText(config, ""), "", "preview empty for empty input");
+eq(Router.previewText(config, "plain", false, true), "", "minimal preview stays quiet for plain search");
+eq(Router.previewText(config, "v cats", false, true), "YouTube  ·  cats", "minimal preview still shows keyword route");
 
 // --- validateEngine ---
 ok(Router.validateEngine({ keyword: "y", name: "Y", url: "https://y/?q={input}" }, config.engines).ok,

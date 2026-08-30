@@ -20,7 +20,7 @@ Item {
   property var manifest: null
 
   property bool opened: false
-  property int view: 0            // 0 = search, 1 = editor
+  property int view: 0            // 0 = search, 1 = settings
 
   // Normalized config + a one-line problem string when the file is unusable.
   property var cfg: Router.DEFAULT_CONFIG
@@ -28,21 +28,28 @@ Item {
 
   readonly property string configPath: (Quickshell.env("HOME") || "~") + "/.config/omarchy/quicksearch.json"
   readonly property string pluginId: (manifest && manifest.id) ? manifest.id : "io.github.equa-tory.quicksearch"
+  // The shell stamps the plugin's on-disk directory onto the manifest; the
+  // settings pane needs it to shell out to scripts/bindings.py.
+  readonly property string pluginDir: (manifest && manifest.__sourceDir) ? String(manifest.__sourceDir) : ""
+
+  function openSettings() {
+    root.view = 1
+  }
 
   // -------------------------------------------------------------- shell API
 
   function open(payloadJson) {
-    var wantsEditor = false
+    var wantsSettings = false
     try {
       var payload = payloadJson ? JSON.parse(payloadJson) : null
-      wantsEditor = payload && (payload.view === "editor" || payload.edit === true)
+      wantsSettings = payload && (payload.view === "settings" || payload.view === "editor" || payload.edit === true)
     } catch (e) {
       // A non-JSON payload just means "open the search view".
     }
-    root.view = wantsEditor ? 1 : 0
+    root.view = wantsSettings ? 1 : 0
     root.opened = true
     field.text = ""
-    if (!wantsEditor) {
+    if (!wantsSettings) {
       Qt.callLater(function () {
         if (root.opened) {
           field.forceActiveFocus()
@@ -76,9 +83,9 @@ Item {
     root.cfgWarning = out.warning
   }
 
-  // Single writer. Editor changes funnel through here so the file has one
-  // owner and the in-memory config updates immediately (before the watcher
-  // round-trips).
+  // Single writer. Settings-pane changes funnel through here so the file has
+  // one owner and the in-memory config updates immediately (before the
+  // watcher round-trips).
   function saveConfig(nextConfig) {
     var normalized = Router.normalizeConfig(nextConfig)
     root.cfg = normalized.config
@@ -169,82 +176,76 @@ Item {
         // ---------------------------------------------------- search view
         Column {
           width: parent.width
-          spacing: Style.space(12)
+          spacing: Style.space(10)
           visible: root.view === 0
 
+          // Lens on the left, input in the middle, gear on the right —
+          // the whole chrome is one row.
           Row {
+            id: inputRow
             width: parent.width
             spacing: Style.space(10)
 
             Text {
-              text: "󰍉"
-              color: Color.menu.selectedText
+              id: lensIcon
+              text: ""
+              color: field.activeFocus ? Color.menu.selectedText : Qt.darker(Color.menu.text, 1.5)
               font.family: Style.font.family
-              font.pixelSize: Style.font.heading
+              font.pixelSize: Style.font.subtitle
               anchors.verticalCenter: parent.verticalCenter
             }
 
-            Column {
-              width: parent.width - Style.space(28)
-              spacing: Style.space(1)
+            TextField {
+              id: field
+              width: inputRow.width - lensIcon.width - gearButton.width - inputRow.spacing * 2
               anchors.verticalCenter: parent.verticalCenter
+              placeholderText: "Search, a bang like \"v cats\", or a URL…"
+              foreground: Color.menu.text
+              accent: Color.menu.selectedText
+              font.family: Style.font.family
+              font.pixelSize: Style.font.subtitle
+              maximumLength: 2000
 
-              Text {
-                text: "Quicksearch"
-                color: Color.menu.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.title
-                font.weight: Font.DemiBold
+              Keys.onPressed: function (event) {
+                var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+                if (event.key === Qt.Key_Escape) {
+                  if (field.text.length > 0) field.text = ""
+                  else root.dismiss()
+                  event.accepted = true
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                  root.runSearch(ctrl)
+                  event.accepted = true
+                } else if (ctrl && (event.key === Qt.Key_Comma)) {
+                  root.openSettings()
+                  event.accepted = true
+                }
               }
-              Text {
-                text: "Type to search  ·  \"" + root.cfg.defaultEngine + "\" is the default"
-                color: Qt.darker(Color.menu.text, 1.5)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
+            }
+
+            Button {
+              id: gearButton
+              text: ""
+              tooltipText: "Settings  (Ctrl+,)"
+              foreground: Color.menu.text
+              accent: Color.menu.selectedText
+              anchors.verticalCenter: parent.verticalCenter
+              onClicked: root.openSettings()
             }
           }
 
-          TextField {
-            id: field
-            width: parent.width
-            placeholderText: "Search, a keyword like \"v cats\", or a URL…"
-            foreground: Color.menu.text
-            accent: Color.menu.selectedText
-            font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
-            maximumLength: 2000
-
-            Keys.onPressed: function (event) {
-              var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
-              if (event.key === Qt.Key_Escape) {
-                if (field.text.length > 0) field.text = ""
-                else root.dismiss()
-                event.accepted = true
-              } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                root.runSearch(ctrl)
-                event.accepted = true
-              } else if (ctrl && (event.key === Qt.Key_Comma)) {
-                root.view = 1
-                event.accepted = true
-              }
-            }
-          }
-
-          // Where Enter will land, resolved live.
+          // Speaks up only when a bang or a URL is in play — a plain search
+          // stays silent.
           Text {
             width: parent.width
-            text: {
-              var p = Router.previewText(root.cfg, field.text, false)
-              return p.length ? p : " "
-            }
+            visible: text.length > 0
+            text: Router.previewText(root.cfg, field.text, false, true)
             elide: Text.ElideRight
             color: Color.menu.selectedText
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
           }
 
-          // Quicklink chips — click to prefill "<keyword> ".
+          // The bang reference: keyword + name per engine, click to prefill.
           Flow {
             width: parent.width
             spacing: Style.space(6)
@@ -309,29 +310,16 @@ Item {
             font.family: Style.font.family
             font.pixelSize: Style.font.caption
           }
-
-          Rectangle {
-            width: parent.width
-            height: Math.max(1, Style.space(1))
-            color: Qt.rgba(Color.menu.text.r, Color.menu.text.g, Color.menu.text.b, 0.12)
-          }
-
-          Text {
-            width: parent.width
-            text: "Enter search   ·   Ctrl+Enter force default   ·   Ctrl+,  edit quicklinks   ·   Esc close"
-            color: Qt.darker(Color.menu.text, 1.6)
-            font.family: Style.font.family
-            font.pixelSize: Style.font.caption
-          }
         }
 
-        // ---------------------------------------------------- editor view
-        Editor {
+        // ---------------------------------------------------- settings view
+        Settings {
           width: parent.width
           visible: root.view === 1
           active: root.view === 1
           engines: root.cfg.engines
           defaultEngine: root.cfg.defaultEngine
+          pluginDir: root.pluginDir
           menuText: Color.menu.text
           menuAccent: Color.menu.selectedText
           menuSelectedBackground: Color.menu.selectedBackground
