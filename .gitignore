@@ -1,0 +1,10 @@
+# Runtime backups written beside ~/.config/hypr/bindings.lua never live here,
+# but guard against stray copies during development.
+*.bak.quicksearch-*
+*.tmp.quicksearch-*
+
+# Editor / OS noise
+*.swp
+.DS_Store
+__pycache__/
+*.pyc

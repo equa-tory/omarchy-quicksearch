@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.equa-tory.quicksearch",
+  "name": "Quicksearch",
+  "version": "1.0.0",
+  "author": "equa-tory",
+  "license": "MIT",
+  "description": "Type anywhere, land in your browser. Bare-keyword quicklinks with a configurable default engine.",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": { "overlay": "Overlay.qml" }
+}
